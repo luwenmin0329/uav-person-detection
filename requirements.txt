@@ -1,0 +1,6 @@
+# 服务器训练用（建议 PyTorch 按官方命令单独装）
+ultralytics>=8.3.0
+opencv-python>=4.8.0
+
+# 本地跑 PyQt 界面额外需要
+pyqt5>=5.15.0

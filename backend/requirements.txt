@@ -1,0 +1,7 @@
+# 后端额外依赖（推理相关 torch / ultralytics / opencv 复用主环境）
+fastapi>=0.110.0
+uvicorn>=0.29.0
+python-multipart>=0.0.9
+pydantic>=2.0
+websockets>=11.0   # WebSocket 告警推送所需（uvicorn 官方实现）
+pyjwt>=2.8.0      # JWT 登录令牌签发与校验

@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>无人机人员检测管理平台</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root{
+    --bg:#f5f6f8; --card:#fff; --line:#e5e7eb; --text:#1f2937; --muted:#6b7280;
+    --primary:#1f5eff; --green:#16a34a; --red:#dc2626; --amber:#d97706;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);font-size:14px}
+  button{cursor:pointer;font-family:inherit}
+  input,select,textarea{font-family:inherit;font-size:14px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+  button{border:none;border-radius:8px;padding:8px 14px;background:var(--primary);color:#fff}
+  button.ghost{background:#fff;color:var(--text);border:1px solid var(--line)}
+  button.danger{background:var(--red)}
+  button:hover{opacity:.9}
+
+  /* 登录页 */
+  #login-view{min-height:100vh;display:flex;align-items:center;justify-content:center}
+  .login-card{background:var(--card);padding:32px;width:340px;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.08)}
+  .login-card h1{font-size:18px;margin-bottom:4px}
+  .login-card p{color:var(--muted);margin-bottom:20px;font-size:13px}
+  .login-card label{display:block;margin:12px 0 6px;color:var(--muted)}
+  .login-card input{width:100%}
+  .login-card button{width:100%;margin-top:20px}
+  .err{color:var(--red);margin-top:12px;font-size:13px;min-height:18px}
+
+  /* 主框架 */
+  #app-view{display:none;min-height:100vh}
+  header{background:var(--card);border-bottom:1px solid var(--line);padding:14px 24px;display:flex;align-items:center;justify-content:space-between}
+  header .title{font-size:16px;font-weight:600}
+  header .user{color:var(--muted);font-size:13px;display:flex;gap:12px;align-items:center}
+  nav{display:flex;gap:4px;padding:0 24px;background:var(--card);border-bottom:1px solid var(--line)}
+  nav button{background:none;color:var(--muted);border-radius:0;padding:14px 18px;border-bottom:2px solid transparent}
+  nav button.active{color:var(--primary);border-bottom-color:var(--primary);font-weight:600}
+  main{padding:24px;max-width:1200px;margin:0 auto}
+  .toolbar{display:flex;gap:10px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .table-wrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;min-width:640px}
+  th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}
+  th{color:var(--muted);font-weight:500;font-size:13px}
+  td img.thumb{width:72px;height:44px;object-fit:cover;border-radius:6px;cursor:pointer}
+  .pager{display:flex;gap:10px;align-items:center;justify-content:flex-end;margin-top:14px;color:var(--muted);font-size:13px}
+  .pager button{padding:6px 12px;font-size:13px}
+  .pager button:disabled{opacity:.4;cursor:not-allowed}
+  .pager .cur{font-weight:600;color:var(--text)}
+  .err-row{color:var(--red)!important;text-align:center;padding:30px!important}
+  .badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px}
+  .b-search{background:#eff6ff;color:var(--primary)}
+  .b-intrusion{background:#fef2f2;color:var(--red)}
+  .b-crowd{background:#fffbeb;color:var(--amber)}
+  .st-pending{color:var(--red)}
+  .st-handled{color:var(--green)}
+  .muted{color:var(--muted)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .device-item{border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+  .device-item .row{display:flex;justify-content:space-between;margin-top:6px}
+  .stream-preview{width:100%;border-radius:8px;margin-top:10px;display:block;background:#0f172a}
+  .form-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+  .form-row label{color:var(--muted)}
+
+  /* 地图 */
+  #map{height:520px;border-radius:14px;border:1px solid var(--line)}
+  .map-legend{display:flex;gap:18px;margin-bottom:12px;color:var(--muted);font-size:13px;align-items:center}
+  .dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:middle}
+  .dot-dev{background:var(--primary)}
+  .dot-alarm{background:var(--red)}
+  .dot-done{background:var(--green)}
+  .legend-line{display:inline-block;width:18px;border-top:2px solid var(--primary);margin-right:6px;vertical-align:middle}
+  .legend-fence{display:inline-block;width:12px;height:12px;border:2px dashed var(--red);background:rgba(220,38,38,.08);margin-right:6px;vertical-align:middle}
+  .map-popup img{width:160px;border-radius:8px;margin-top:6px;cursor:pointer}
+
+  /* 弹窗 */
+  .modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:50}
+  .modal-mask.show{display:flex}
+  .modal{background:#fff;border-radius:16px;padding:24px;width:420px;max-width:90vw}
+  .modal h3{margin-bottom:16px}
+  .modal label{display:block;margin:10px 0 6px;color:var(--muted)}
+  .modal textarea{width:100%;resize:vertical}
+  .modal .actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+  #img-modal img{max-width:80vw;max-height:80vh;border-radius:10px}
+
+  /* toast */
+  #toast{position:fixed;top:20px;right:20px;z-index:60;display:flex;flex-direction:column;gap:10px}
+  .toast-item{background:var(--text);color:#fff;padding:12px 16px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.2);max-width:320px}
+  .toast-item.alarm{background:var(--red)}
+</style>
+</head>
+<body>
+
+<!-- 登录页 -->
+<div id="login-view">
+  <div class="login-card">
+    <h1>无人机人员检测管理平台</h1>
+    <p>请登录后进入管理端</p>
+    <label>账号</label>
+    <input id="login-user" placeholder="admin">
+    <label>密码</label>
+    <input id="login-pass" type="password" placeholder="请输入密码">
+    <button onclick="doLogin()">登 录</button>
+    <div class="err" id="login-err"></div>
+  </div>
+</div>
+
+<!-- 主界面 -->
+<div id="app-view">
+  <header>
+    <div class="title">无人机人员检测管理平台</div>
+    <div class="user">
+      <span id="me-name"></span>
+      <button class="ghost" onclick="doLogout()">退出</button>
+    </div>
+  </header>
+  <nav>
+    <button id="tab-alarm" class="active" onclick="switchTab('alarm')">告警监测</button>
+    <button id="tab-map" onclick="switchTab('map')">地图总览</button>
+    <button id="tab-record" onclick="switchTab('record')">检测记录</button>
+    <button id="tab-device" onclick="switchTab('device')">设备与视频流</button>
+  </nav>
+  <main>
+    <!-- 告警 -->
+    <section id="panel-alarm">
+      <div class="toolbar">
+        <label>场景</label>
+        <select id="f-alarm-type" onchange="resetAlarmPage()">
+          <option value="">全部</option>
+          <option value="search">应急搜救</option>
+          <option value="intrusion">低空安防</option>
+          <option value="crowd">人流监测</option>
+        </select>
+        <label>状态</label>
+        <select id="f-alarm-status" onchange="resetAlarmPage()">
+          <option value="">全部</option>
+          <option value="pending">待处置</option>
+          <option value="handled">已处置</option>
+        </select>
+        <button class="ghost" onclick="loadAlarms()">刷新</button>
+        <button class="ghost" onclick="exportAlarms()">导出 CSV</button>
+      </div>
+      <div class="card">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>时间</th><th>设备</th><th>场景</th><th>人数</th><th>最高置信</th><th>截图</th><th>状态</th><th>操作</th></tr></thead>
+            <tbody id="alarm-body"></tbody>
+          </table>
+        </div>
+        <div class="pager" id="alarm-pager"></div>
+      </div>
+    </section>
+
+    <!-- 地图 -->
+    <section id="panel-map" style="display:none">
+      <div class="map-legend">
+        <span><span class="dot dot-dev"></span>在线/在册设备</span>
+        <span><span class="dot dot-alarm"></span>待处置告警</span>
+        <span><span class="dot dot-done"></span>已处置告警</span>
+        <span><span class="legend-line"></span>历史航线</span>
+        <span><span class="legend-fence"></span>电子围栏</span>
+        <button class="ghost" style="margin-left:auto" onclick="loadMapPoints()">刷新点位</button>
+      </div>
+      <div id="map"></div>
+    </section>
+
+    <!-- 记录 -->
+    <section id="panel-record" style="display:none">
+      <div class="toolbar">
+        <label>设备号</label>
+        <input id="f-record-dev" placeholder="留空全部" style="width:140px">
+        <button class="ghost" onclick="resetRecordPage()">查询</button>
+        <button class="ghost" onclick="exportRecords()">导出 CSV</button>
+      </div>
+      <div class="card">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>时间</th><th>设备</th><th>人数</th><th>最高置信</th><th>状态</th><th>截图</th></tr></thead>
+            <tbody id="record-body"></tbody>
+          </table>
+        </div>
+        <div class="pager" id="record-pager"></div>
+      </div>
+    </section>
+
+    <!-- 设备与流 -->
+    <section id="panel-device" style="display:none">
+      <div class="grid">
+        <div class="card">
+          <h3 style="margin-bottom:14px">设备列表</h3>
+          <div id="device-list"></div>
+        </div>
+        <div class="card">
+          <h3 style="margin-bottom:14px">视频流接入</h3>
+          <div class="form-row">
+            <label>视频源</label>
+            <input id="st-source" placeholder="RTSP 地址 / 摄像头编号 / 本地路径" style="flex:1">
+          </div>
+          <div class="form-row">
+            <label>设备号</label>
+            <input id="st-device" placeholder="如 drone-01" style="width:120px">
+            <label>场景</label>
+            <select id="st-type">
+              <option value="search">应急搜救</option>
+              <option value="intrusion">低空安防</option>
+              <option value="crowd">人流监测</option>
+            </select>
+            <label>帧率</label>
+            <input id="st-fps" type="number" value="5" style="width:70px">
+          </div>
+          <button onclick="startStream()">启动检测流</button>
+          <div id="stream-list" style="margin-top:18px"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- 处置弹窗 -->
+<div class="modal-mask" id="handle-modal">
+  <div class="modal">
+    <h3>告警处置</h3>
+    <input type="hidden" id="handle-id">
+    <label>处置人</label>
+    <input id="handle-user" placeholder="姓名">
+    <label>处置备注</label>
+    <textarea id="handle-note" rows="3" placeholder="处置情况说明"></textarea>
+    <div class="actions">
+      <button class="ghost" onclick="closeModal('handle-modal')">取消</button>
+      <button onclick="submitHandle()">提交处置</button>
+    </div>
+  </div>
+</div>
+
+<!-- 截图放大 -->
+<div class="modal-mask" id="img-modal" onclick="closeModal('img-modal')">
+  <img id="img-modal-src" alt="截图">
+</div>
+
+<div id="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+let token = localStorage.getItem('token');
+const TYPE_NAME = {search:'应急搜救', intrusion:'低空安防', crowd:'人流监测'};
+const PAGE_SIZE = 10;
+let alarmPage = 1, recordPage = 1;
+
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+function renderPager(elId, total, page, size, goFn){
+  const el = $(elId);
+  if (!total){ el.innerHTML = ''; return; }
+  const pages = Math.max(1, Math.ceil(total / size));
+  let html = '<span>共 '+total+' 条</span>';
+  html += '<button class="ghost" '+(page<=1?'disabled':'')+' onclick="'+goFn+'('+(page-1)+')">上一页</button>';
+  html += '<span class="cur">第 '+page+' / '+pages+' 页</span>';
+  html += '<button class="ghost" '+(page>=pages?'disabled':'')+' onclick="'+goFn+'('+(page+1)+')">下一页</button>';
+  el.innerHTML = html;
+}
+
+function resetAlarmPage(){ alarmPage = 1; loadAlarms(); }
+function goAlarmPage(p){ alarmPage = p; loadAlarms(); }
+function resetRecordPage(){ recordPage = 1; loadRecords(); }
+function goRecordPage(p){ recordPage = p; loadRecords(); }
+
+async function api(path, opts={}){
+  const headers = {'Content-Type':'application/json'};
+  if (token) headers['Authorization'] = 'Bearer ' + token;
+  const resp = await fetch(path, {headers, ...opts});
+  if (resp.status === 401){ localStorage.removeItem('token'); location.reload(); throw new Error('401'); }
+  const data = await resp.json();
+  if (!resp.ok) throw new Error(data.detail || '请求失败');
+  return data;
+}
+
+function toast(msg, alarm=false){
+  const el = document.createElement('div');
+  el.className = 'toast-item' + (alarm ? ' alarm' : '');
+  el.textContent = msg;
+  $('#toast').appendChild(el);
+  setTimeout(()=>el.remove(), 5000);
+}
+
+function ts(){
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'_'+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds());
+}
+
+async function downloadCsv(url, filename){
+  let resp;
+  try{
+    resp = await fetch(url, {headers: token ? {'Authorization':'Bearer '+token} : {}});
+  }catch(e){ toast('导出失败：网络异常'); return; }
+  if (resp.status === 401){ localStorage.removeItem('token'); location.reload(); return; }
+  if (!resp.ok){ toast('导出失败'); return; }
+  const blob = await resp.blob();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
+  toast('已导出 CSV');
+}
+
+/* ---------- 登录 ---------- */
+async function doLogin(){
+  const username = $('#login-user').value.trim();
+  const password = $('#login-pass').value;
+  try{
+    const r = await api('/api/auth/login', {method:'POST', body: JSON.stringify({username, password})});
+    token = r.data.token;
+    localStorage.setItem('token', token);
+    showApp(r.data.username);
+  }catch(e){ $('#login-err').textContent = e.message; }
+}
+
+function doLogout(){
+  api('/api/auth/logout', {method:'POST'}).finally(()=>{
+    localStorage.removeItem('token'); location.reload();
+  });
+}
+
+function showApp(username){
+  $('#login-view').style.display = 'none';
+  $('#app-view').style.display = 'block';
+  $('#me-name').textContent = username;
+  loadAlarms(); loadRecords(); loadDevices(); loadStreams(); connectWS();
+}
+
+/* ---------- Tab ---------- */
+function switchTab(name){
+  ['alarm','map','record','device'].forEach(t=>{
+    $('#tab-'+t).classList.toggle('active', t===name);
+    $('#panel-'+t).style.display = t===name ? 'block' : 'none';
+  });
+  if (name==='alarm') loadAlarms();
+  if (name==='record') loadRecords();
+  if (name==='device'){ loadDevices(); loadStreams(); }
+  if (name==='map'){ initMap(); loadMapPoints(); }
+}
+
+/* ---------- 告警 ---------- */
+async function loadAlarms(){
+  const type = $('#f-alarm-type').value;
+  const status = $('#f-alarm-status').value;
+  const q = new URLSearchParams();
+  if (type) q.set('alarm_type', type);
+  if (status) q.set('status', status);
+  q.set('page', alarmPage); q.set('page_size', PAGE_SIZE);
+  let r;
+  try{
+    r = await api('/api/alarms?' + q.toString());
+  }catch(e){
+    $('#alarm-body').innerHTML = "<tr><td colspan='8' class='err-row'>加载失败："+esc(e.message)+"</td></tr>";
+    $('#alarm-pager').innerHTML = '';
+    return;
+  }
+  const list = r.data.list || [];
+  const total = r.data.total || 0;
+  const rows = list.map(a=>{
+    const maxc = (a.boxes||[]).reduce((m,b)=>Math.max(m,b.conf||0),0).toFixed(3);
+    const img = a.image_path
+      ? "<img class='thumb' src='/uploads/"+esc(a.image_path)+"' onclick=\"showImg('/uploads/"+esc(a.image_path)+"')\">"
+      : "<span class='muted'>无图</span>";
+    const badge = "<span class='badge b-"+a.alarm_type+"'>"+esc(TYPE_NAME[a.alarm_type]||a.alarm_type)+"</span>";
+    const stCls = a.status==='handled' ? 'st-handled' : 'st-pending';
+    const stText = a.status==='handled' ? '已处置' : '待处置';
+    const op = a.status==='pending'
+      ? "<button onclick=\"openHandle("+a.alarm_id+")\">处置</button>"
+      : "<span class='muted'>"+esc(a.handler||'')+"</span>";
+    return "<tr>"
+      + "<td class='muted'>"+esc(a.timestamp)+"</td>"
+      + "<td>"+esc(a.device_id)+"</td>"
+      + "<td>"+badge+"</td>"
+      + "<td>"+a.count+"</td>"
+      + "<td>"+(maxc>0?maxc:'-')+"</td>"
+      + "<td>"+img+"</td>"
+      + "<td class='"+stCls+"'>"+stText+"</td>"
+      + "<td>"+op+"</td></tr>";
+  }).join('');
+  $('#alarm-body').innerHTML = rows || "<tr><td colspan='8' class='muted' style='text-align:center;padding:30px'>暂无告警</td></tr>";
+  renderPager('#alarm-pager', total, r.data.page || alarmPage, PAGE_SIZE, 'goAlarmPage');
+}
+
+function exportAlarms(){
+  const type = $('#f-alarm-type').value;
+  const status = $('#f-alarm-status').value;
+  const q = new URLSearchParams();
+  if (type) q.set('alarm_type', type);
+  if (status) q.set('status', status);
+  downloadCsv('/api/alarms/export?' + q.toString(), 'alarms_' + ts() + '.csv');
+}
+
+function openHandle(id){
+  $('#handle-id').value = id;
+  $('#handle-user').value = '';
+  $('#handle-note').value = '';
+  $('#handle-modal').classList.add('show');
+}
+
+async function submitHandle(){
+  const id = $('#handle-id').value;
+  const handler = $('#handle-user').value.trim();
+  const note = $('#handle-note').value.trim();
+  if (!handler){ toast('请填写处置人'); return; }
+  await api(`/api/alarms/${id}/handle`, {method:'PUT', body: JSON.stringify({handler, handle_note: note})});
+  closeModal('handle-modal');
+  toast('告警已标记处置');
+  loadAlarms();
+}
+
+/* ---------- 记录 ---------- */
+async function loadRecords(){
+  const dev = $('#f-record-dev').value.trim();
+  const q = new URLSearchParams();
+  if (dev) q.set('device_id', dev);
+  q.set('page', recordPage); q.set('page_size', PAGE_SIZE);
+  let r;
+  try{
+    r = await api('/api/records?' + q.toString());
+  }catch(e){
+    $('#record-body').innerHTML = "<tr><td colspan='6' class='err-row'>加载失败："+esc(e.message)+"</td></tr>";
+    $('#record-pager').innerHTML = '';
+    return;
+  }
+  const list = r.data.list || [];
+  const total = r.data.total || 0;
+  const rows = list.map(x=>{
+    const img = x.image_path
+      ? "<img class='thumb' src='/uploads/"+esc(x.image_path)+"' onclick=\"showImg('/uploads/"+esc(x.image_path)+"')\">"
+      : "<span class='muted'>无图</span>";
+    const stCls = x.status==='alarm' ? 'st-pending' : 'muted';
+    const stText = x.status==='alarm' ? '告警' : '正常';
+    return "<tr>"
+      + "<td class='muted'>"+esc(x.timestamp)+"</td>"
+      + "<td>"+esc(x.device_id)+"</td>"
+      + "<td>"+x.count+"</td>"
+      + "<td>"+(x.max_conf!=null?x.max_conf:'-')+"</td>"
+      + "<td class='"+stCls+"'>"+stText+"</td>"
+      + "<td>"+img+"</td></tr>";
+  }).join('');
+  $('#record-body').innerHTML = rows || "<tr><td colspan='6' class='muted' style='text-align:center;padding:30px'>暂无记录</td></tr>";
+  renderPager('#record-pager', total, r.data.page || recordPage, PAGE_SIZE, 'goRecordPage');
+}
+
+function exportRecords(){
+  const dev = $('#f-record-dev').value.trim();
+  const q = new URLSearchParams();
+  if (dev) q.set('device_id', dev);
+  downloadCsv('/api/records/export?' + q.toString(), 'records_' + ts() + '.csv');
+}
+
+/* ---------- 设备 ---------- */
+async function loadDevices(){
+  const r = await api('/api/devices');
+  const list = r.data || [];
+  const rows = list.map(d=>{
+    const online = d.status==='online';
+    const coord = (d.lng!=null) ? (d.lng+', '+d.lat) : '';
+    return "<div class='device-item'>"
+      + "<div class='row'><strong>"+esc(d.device_id)+"</strong><span class='"+(online?'st-handled':'muted')+"'>"+(online?'在线':'离线')+"</span></div>"
+      + "<div class='row muted'><span>"+esc(d.location||'未命名点位')+"</span><span>"+esc(coord)+"</span></div>"
+      + "<div class='row muted'><span>心跳："+esc(d.last_heartbeat||'—')+"</span></div>"
+      + "</div>";
+  }).join('');
+  $('#device-list').innerHTML = rows || '<p class="muted">暂无设备</p>';
+}
+
+/* ---------- 地图总览 ---------- */
+let map = null, mapLayer = null, trackLayer = null, fenceLayer = null;
+const DEFAULT_CENTER = [22.5431, 114.0579]; // 深圳
+// 示范围栏（禁入区），后续可挪到后端配置表；Leaflet 坐标为 [lat, lng]
+const FENCE = [
+  [22.5460, 114.0540], [22.5460, 114.0620],
+  [22.5400, 114.0620], [22.5400, 114.0540]
+];
+
+function initMap(){
+  if (map || typeof L === 'undefined') return;
+  map = L.map('map').setView(DEFAULT_CENTER, 11);
+  L.tileLayer('https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}', {
+    subdomains: ['1','2','3','4'], maxZoom: 19, attribution: '© 高德地图'
+  }).addTo(map);
+  fenceLayer = L.layerGroup().addTo(map);
+  trackLayer = L.layerGroup().addTo(map);
+  mapLayer = L.layerGroup().addTo(map);
+  // 电子围栏多边形
+  L.polygon(FENCE, {color:'#dc2626', weight:2, dashArray:'6 4', fillColor:'#dc2626', fillOpacity:0.08})
+    .bindPopup('<div class="map-popup"><strong>电子围栏 · 禁入区</strong><br><span class="muted">示范围栏，越界告警判定为后续迭代</span></div>')
+    .addTo(fenceLayer);
+}
+
+function dotIcon(color){
+  return L.divIcon({
+    className: '',
+    html: '<div style="width:14px;height:14px;border-radius:50%;background:'+color+';border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)"></div>',
+    iconSize: [14,14], iconAnchor: [7,7], popupAnchor: [0,-7]
+  });
+}
+
+function validCoord(x){ return x.lng != null && x.lat != null && Number(x.lng) !== 0 && Number(x.lat) !== 0; }
+
+async function loadMapPoints(){
+  if (!map) return;
+  mapLayer.clearLayers();
+  trackLayer.clearLayers();
+  let devs = [], alarms = [], recs = [];
+  try{
+    const rd = await api('/api/devices'); devs = rd.data || [];
+    const ra = await api('/api/alarms?page_size=100'); alarms = ra.data.list || [];
+    const rr = await api('/api/records?page_size=100'); recs = rr.data.list || [];
+  }catch(e){ toast(e.message, true); return; }
+  const pts = [];
+
+  devs.forEach(d=>{
+    if (!validCoord(d)) return;
+    const online = d.status === 'online';
+    const html = '<div class="map-popup"><strong>'+d.device_id+'</strong><br>'
+      + '<span class="'+(online?'st-handled':'muted')+'">'+(online?'在线':'离线')+'</span><br>'
+      + '<span class="muted">'+(d.location||'未命名点位')+'</span></div>';
+    L.marker([d.lat, d.lng], {icon: dotIcon(online?'#1f5eff':'#9ca3af')})
+      .bindPopup(html).addTo(mapLayer);
+    pts.push([d.lat, d.lng]);
+  });
+
+  alarms.forEach(a=>{
+    if (!validCoord(a)) return;
+    const done = a.status === 'handled';
+    const maxc = (a.boxes||[]).reduce((m,b)=>Math.max(m,b.conf||0),0).toFixed(3);
+    const img = a.image_path
+      ? '<img src="/uploads/'+a.image_path+'" onclick="showImg(\'/uploads/'+a.image_path+'\')">' : '';
+    const html = '<div class="map-popup"><strong>'+(TYPE_NAME[a.alarm_type]||a.alarm_type)
+      +'</strong> · <span class="'+(done?'st-handled':'st-pending')+'">'+(done?'已处置':'待处置')+'</span><br>'
+      + '<span class="muted">'+a.timestamp+' · '+a.device_id+'</span><br>'
+      + '检出 '+a.count+' 人'+(maxc>0?' · 置信 '+maxc:'')+img+'</div>';
+    L.marker([a.lat, a.lng], {icon: dotIcon(done?'#16a34a':'#dc2626')})
+      .bindPopup(html).addTo(mapLayer);
+    pts.push([a.lat, a.lng]);
+  });
+
+  // 历史航线：按设备聚合检测记录点位，按时间排序连线
+  const byDev = {};
+  recs.forEach(r=>{ if (validCoord(r)) (byDev[r.device_id] = byDev[r.device_id] || []).push(r); });
+  Object.keys(byDev).forEach(dev=>{
+    const arr = byDev[dev].sort((a,b)=>String(a.timestamp).localeCompare(String(b.timestamp)));
+    const latlngs = arr.map(r=>[r.lat, r.lng]);
+    if (latlngs.length >= 2){
+      L.polyline(latlngs, {color:'#1f5eff', weight:2, opacity:0.45})
+        .bindTooltip('航线 · '+dev+'（'+arr.length+' 个点位）')
+        .addTo(trackLayer);
+    }
+  });
+
+  if (pts.length) map.fitBounds(pts, {padding:[40,40], maxZoom:15});
+}
+
+/* ---------- 视频流 ---------- */
+async function loadStreams(){
+  const r = await api('/api/stream/status');
+  const list = r.data || [];
+  const rows = list.map(s=>{
+    const pv = '/api/stream/preview/' + encodeURIComponent(s.device_id) + '?token=' + encodeURIComponent(token);
+    return "<div class='device-item'>"
+      + "<div class='row'><strong>"+esc(s.device_id)+"</strong><span class='st-handled'>运行中</span></div>"
+      + "<div class='row muted'><span>"+esc(TYPE_NAME[s.alarm_type]||s.alarm_type)+"</span><span>"+s.fps+" fps</span></div>"
+      + "<div class='row muted'><span>已处理 "+s.frame_count+" 帧 · 当前 "+s.current_count+" 人</span></div>"
+      + "<img class='stream-preview' src='"+pv+"' onerror=\"this.style.display='none'\">"
+      + "<div class='row' style='margin-top:10px'><button class='danger' onclick=\"stopStream('"+s.device_id+"')\">停止</button></div>"
+      + "</div>";
+  }).join('');
+  $('#stream-list').innerHTML = rows || '<p class="muted">当前无运行中的视频流</p>';
+}
+
+async function startStream(){
+  const body = {
+    source: $('#st-source').value.trim(),
+    device_id: $('#st-device').value.trim(),
+    alarm_type: $('#st-type').value,
+    fps: Number($('#st-fps').value) || 5
+  };
+  if (!body.source || !body.device_id){ toast('视频源和设备号必填'); return; }
+  try{
+    await api('/api/stream/start', {method:'POST', body: JSON.stringify(body)});
+    toast('视频流已启动');
+    loadStreams();
+  }catch(e){ toast(e.message, true); }
+}
+
+async function stopStream(id){
+  await api(`/api/stream/stop/${id}`, {method:'POST'});
+  toast('视频流已停止');
+  loadStreams();
+}
+
+/* ---------- 弹窗 ---------- */
+function showImg(src){ $('#img-modal-src').src = src; $('#img-modal').classList.add('show'); }
+function closeModal(id){ $('#'+id).classList.remove('show'); }
+
+/* ---------- WebSocket 实时推送 ---------- */
+function connectWS(){
+  if (!token) return;
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  let ws;
+  try{ ws = new WebSocket(`${proto}://${location.host}/ws/alarm?token=${encodeURIComponent(token)}`); }
+  catch(e){ setTimeout(connectWS, 3000); return; }
+  ws.onmessage = e=>{
+    const m = JSON.parse(e.data);
+    if (m.type==='alarm'){
+      toast(`【${TYPE_NAME[m.alarm_type]||m.alarm_type}】${m.device_id} 检出 ${m.count} 人`, true);
+      loadAlarms();
+      if (map) loadMapPoints();
+    }
+  };
+  ws.onclose = ()=> setTimeout(connectWS, 3000);
+}
+
+/* 初始化：已有 token 拉取当前用户后进入 */
+if (token){ initWithMe(); }
+
+async function initWithMe(){
+  try{
+    const r = await api('/api/auth/me');
+    showApp(r.data.username);
+  }catch(e){ /* token 失效会被 api 清掉并刷新 */ }
+}
+</script>
+</body>
+</html>
